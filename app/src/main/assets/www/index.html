@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0a0c16">
+<title>ডিভাইস এজেন্ট</title>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0a0c16;--card:#12162a;--line:rgba(255,255,255,.09);--txt:#f1f3ff;--muted:#8a93b8;--ac:#7c5cff;--cy:#00d4ff;--gr:#4be3a4;--pk:#ff4d8d}
+body{margin:0;font-family:'Hind Siliguri',system-ui,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(500px 320px at 5% -5%,rgba(124,92,255,.25),transparent 65%),radial-gradient(400px 300px at 100% 0,rgba(0,212,255,.12),transparent 65%)}
+.wrap{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:16px 14px calc(30px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:11px;margin-bottom:16px}
+.logo{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:22px;background:linear-gradient(135deg,var(--ac),var(--cy));box-shadow:0 8px 20px -8px rgba(124,92,255,.9)}
+.hinfo{flex:1;min-width:0}
+.hinfo b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hinfo small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+#rename{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;font-size:16px;cursor:pointer}
+.card{padding:14px;border-radius:18px;background:linear-gradient(160deg,#171c38,#10142a);border:1px solid var(--line);margin-bottom:12px}
+.card h4{margin:0 0 6px;font-size:14px}
+.card p{margin:0 0 12px;color:var(--muted);font-size:12.5px;line-height:1.5}
+.state{font-size:22px;font-weight:700;margin:4px 0 12px}
+.state.on{color:var(--gr)}
+.btn{width:100%;padding:13px;border:0;border-radius:14px;background:linear-gradient(135deg,var(--ac),#5a7bff 60%,var(--cy));color:#fff;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}
+.btn.ghost{background:rgba(255,255,255,.07);border:1px solid var(--line);color:#cfd8ff}
+.btn:active{transform:scale(.98)}
+#prog{margin-top:10px;font-size:12.5px;color:var(--gr);min-height:16px}
+#flash{position:fixed;inset:0;z-index:9000;background:#fff;display:none;align-items:flex-end;justify-content:center;padding:40px}
+#flash.on{display:flex}
+#flashOff{padding:12px 22px;border-radius:99px;border:0;background:#000;color:#fff;font-family:inherit;font-weight:700;font-size:13px;opacity:.3}
+#notifs{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9500;width:calc(100% - 28px);max-width:480px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.notif{padding:12px 16px;border-radius:16px;background:#1c2140;border:1px solid rgba(124,92,255,.5);box-shadow:0 18px 40px -16px #000;animation:dn .3s ease-out both;transition:opacity .3s}
+@keyframes dn{from{transform:translateY(-16px);opacity:0}}
+.notif b{display:block;font-size:14px;margin-bottom:2px}
+.notif span{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div class="logo">📱</div>
+    <div class="hinfo"><b id="dName">আমার ফোন</b><small id="dStat">কানেক্ট হচ্ছে...</small></div>
+    <button id="rename" aria-label="নাম বদলান">✏️</button>
+  </header>
+
+  <div class="card">
+    <h4>💡 লাইট</h4>
+    <div class="state" id="lightState">বন্ধ</div>
+    <button class="btn ghost" id="testLight">টেস্ট করুন (৫ সেকেন্ড)</button>
+  </div>
+
+  <div class="card">
+    <h4>🔔 নোটিফিকেশন</h4>
+    <p id="nState">অনুমতি দেওয়া হয়নি</p>
+    <button class="btn ghost" id="askNotif">অনুমতি দিন</button>
+  </div>
+
+  <div class="card">
+    <h4>🖼 গ্যালারি থেকে ছবি পাঠান</h4>
+    <p>ছবি সিলেক্ট করলে অ্যাডমিন প্যানেলে দেখা যাবে এবং সেখান থেকে ডিলিট করা যাবে।</p>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+    <button class="btn" id="pick">ছবি সিলেক্ট করুন</button>
+    <div id="prog"></div>
+  </div>
+
+  <div class="card">
+    <p style="margin:0">এই পেজটি ফোনে খোলা রাখুন। তখনই অ্যাডমিন প্যানেল থেকে লাইট অন/অফ ও নোটিফিকেশন পাঠানো যাবে।</p>
+  </div>
+</div>
+
+<div id="flash"><button id="flashOff">বন্ধ করুন</button></div>
+<div id="notifs"></div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCMpQdz4AqKtIGnHzZROF4libEghCDotzU",
+  authDomain: "bd-tool-box.firebaseapp.com",
+  databaseURL: "https://bd-tool-box-default-rtdb.firebaseio.com",
+  projectId: "bd-tool-box",
+  storageBucket: "bd-tool-box.firebasestorage.app",
+  messagingSenderId: "283895548337",
+  appId: "1:283895548337:web:c91c383d142e4889a39590"
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let db, DEV_ID, DEV_NAME, torchTrack = null, wakeLock = null, lastNotify = 0, audioCtx = null;
+
+/* ---------- ডিভাইস আইডি ও নাম ---------- */
+function getDevId(){
+  let id = localStorage.getItem('dev_id');
+  if (!id){
+    id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+    localStorage.setItem('dev_id', id);
+  }
+  return id;
+}
+function guessName(){
+  const ua = navigator.userAgent;
+  const m = /Android[^;]*;\s*([^;)]+)/.exec(ua);
+  if (m && m[1]) return m[1].replace(/Build.*/i,'').trim().slice(0,28);
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  if (/Windows/.test(ua)) return 'Windows PC';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  if (/Linux/.test(ua)) return 'Linux';
+  return 'আমার ফোন';
+}
+
+/* ---------- বুট ---------- */
+document.addEventListener('DOMContentLoaded', boot);
+
+function boot(){
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+  }catch(e){
+    $('#dStat').textContent = '⚠️ Firebase লোড হয়নি';
+    return;
+  }
+
+  DEV_ID = getDevId();
+  DEV_NAME = localStorage.getItem('dev_name') || guessName();
+  $('#dName').textContent = DEV_NAME;
+
+  const ref = db.ref('devices/' + DEV_ID);
+  ref.update({ name: DEV_NAME, ua: navigator.userAgent, online: true, lastSeen: Date.now() });
+  $('#dStat').textContent = '🟢 কানেক্টেড';
+
+  setInterval(()=> ref.update({ lastSeen: Date.now(), online: true }), 20000);
+
+  window.addEventListener('beforeunload', ()=>{
+    try{ ref.update({ online: false, lastSeen: Date.now() }); }catch(e){}
+  });
+  document.addEventListener('visibilitychange', ()=>{
+    if (!document.hidden) ref.update({ lastSeen: Date.now(), online: true });
+  });
+
+  /* লাইট কমান্ড */
+  ref.child('light').on('value', s => applyLight(!!s.val()));
+
+  /* নোটিফিকেশন */
+  lastNotify = +(localStorage.getItem('dev_notify_ts') || 0);
+  ref.child('notify').limitToLast(20).on('child_added', s => {
+    const n = s.val();
+    if (!n || !n.ts || n.ts <= lastNotify) return;
+    lastNotify = n.ts;
+    localStorage.setItem('dev_notify_ts', String(lastNotify));
+    showNotif(n.title || 'বার্তা', n.body || '');
+  });
+
+  updateNotifState();
+}
+
+/* ---------- লাইট ---------- */
+async function applyLight(on){
+  const st = $('#lightState');
+  st.textContent = on ? 'চালু 🟢' : 'বন্ধ';
+  st.classList.toggle('on', on);
+  $('#flash').classList.remove('on');
+
+  if (on){
+    let torchOk = false;
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+      const tr = stream.getVideoTracks()[0];
+      const caps = tr.getCapabilities ? tr.getCapabilities() : {};
+      if (caps && caps.torch){
+        await tr.applyConstraints({ advanced: [{ torch: true }] });
+        torchTrack = tr;
+        torchOk = true;
+      } else {
+        stream.getTracks().forEach(t => t.stop());
+      }
+    }catch(e){}
+    if (!torchOk) $('#flash').classList.add('on');
+    try{ wakeLock = await navigator.wakeLock.request('screen'); }catch(e){}
+  } else {
+    if (torchTrack){
+      try{ await torchTrack.applyConstraints({ advanced: [{ torch: false }] }); }catch(e){}
+      try{ torchTrack.stop(); }catch(e){}
+      torchTrack = null;
+    }
+    try{ wakeLock && wakeLock.release(); }catch(e){}
+    wakeLock = null;
+  }
+}
+
+$('#flashOff').addEventListener('click', ()=>{
+  db.ref('devices/' + DEV_ID + '/light').set(false);
+});
+
+$('#testLight').addEventListener('click', ()=>{
+  applyLight(true);
+  setTimeout(()=>applyLight(false), 5000);
+});
+
+/* ---------- নোটিফিকেশন ---------- */
+function updateNotifState(){
+  const p = ('Notification' in window) ? Notification.permission : 'unsupported';
+  $('#nState').textContent =
+    p === 'granted' ? '✅ অনুমতি দেওয়া হয়েছে' :
+    p === 'denied'  ? '❌ ব্লক করা আছে (ব্রাউজার সেটিংস থেকে চালু করুন)' :
+    p === 'unsupported' ? 'এই ব্রাউজারে সাপোর্ট নেই' :
+    '⚠️ অনুমতি দেওয়া হয়নি';
+}
+$('#askNotif').addEventListener('click', async ()=>{
+  if (!('Notification' in window)) return alert('এই ব্রাউজারে নোটিফিকেশন সাপোর্ট নেই');
+  try{ await Notification.requestPermission(); }catch(e){}
+  updateNotifState();
+});
+
+function beep(){
+  try{
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.001, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.3, audioCtx.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.52);
+  }catch(e){}
+}
+
+function showNotif(title, body){
+  beep();
+  try{ navigator.vibrate && navigator.vibrate([120, 80, 120]); }catch(e){}
+
+  const el = document.createElement('div');
+  el.className = 'notif';
+  el.innerHTML = '<b>' + esc(title) + '</b><span>' + esc(body) + '</span>';
+  $('#notifs').appendChild(el);
+  setTimeout(()=>{ el.style.opacity = '0'; setTimeout(()=>el.remove(), 300); }, 6000);
+
+  if ('Notification' in window && Notification.permission === 'granted'){
+    try{ new Notification(title, { body }); }catch(e){}
+  }
+}
+
+/* ---------- গ্যালারি আপলোড ---------- */
+$('#pick').addEventListener('click', ()=> $('#file').click());
+
+$('#file').addEventListener('change', async e => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+
+  for (let i = 0; i < files.length; i++){
+    $('#prog').textContent = `⏳ আপলোড হচ্ছে ${i+1}/${files.length}...`;
+    try{
+      const data = await compress(files[i]);
+      await db.ref('galleries/' + DEV_ID).push({
+        data,
+        ts: Date.now(),
+        name: files[i].name || ''
+      });
+    }catch(err){ console.warn(err); }
+  }
+
+  $('#prog').textContent = '✅ আপলোড সম্পন্ন';
+  e.target.value = '';
+  setTimeout(()=>{ $('#prog').textContent = ''; }, 3500);
+});
+
+function compress(file){
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const MAX = 1000;
+      let w = img.naturalWidth, h = img.naturalHeight;
+      if (w > h && w > MAX){ h = Math.round(h * MAX / w); w = MAX; }
+      else if (h >= w && h > MAX){ w = Math.round(w * MAX / h); h = MAX; }
+
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      res(c.toDataURL('image/jpeg', 0.62));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); };
+    img.src = url;
+  });
+}
+
+/* ---------- নাম বদল ---------- */
+$('#rename').addEventListener('click', ()=>{
+  const n = prompt('ফোনের নাম লিখুন', DEV_NAME);
+  if (!n) return;
+  DEV_NAME = n.trim().slice(0,30) || DEV_NAME;
+  localStorage.setItem('dev_name', DEV_NAME);
+  $('#dName').textContent = DEV_NAME;
+  db.ref('devices/' + DEV_ID).update({ name: DEV_NAME });
+});
+</script>
+</body>
+</html>
